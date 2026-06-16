@@ -518,6 +518,11 @@ sub { font-size: 0.75em; }
   opacity: 0.5;
 }
 
+.input-invalid {
+  border-color: var(--color-danger) !important;
+  box-shadow: 0 0 0 3px rgba(255, 23, 68, 0.15) !important;
+}
+
 .input-error {
   color: var(--color-danger);
   font-size: 0.85rem;
