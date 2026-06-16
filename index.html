@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>讨价还价博弈 — Bargaining Game</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+
+    <!-- ========== 设置屏幕 ========== -->
+    <div id="setup-screen" class="card setup-screen">
+      <header class="game-header">
+        <h1 class="game-title">💰 讨价还价博弈</h1>
+        <p class="game-subtitle">Rubinstein Alternating-Offer Bargaining Game</p>
+      </header>
+
+      <!-- 金额选择 -->
+      <section class="config-section">
+        <h2 class="config-label">选择总金额 V</h2>
+        <div class="radio-card-group" id="v-options">
+          <label class="radio-card" data-value="100">
+            <input type="radio" name="v-option" value="100">
+            <span class="radio-card-icon">🪙</span>
+            <span class="radio-card-title">¥100</span>
+            <span class="radio-card-desc">一百块</span>
+          </label>
+          <label class="radio-card" data-value="10000">
+            <input type="radio" name="v-option" value="10000">
+            <span class="radio-card-icon">💵</span>
+            <span class="radio-card-title">¥10,000</span>
+            <span class="radio-card-desc">一万块</span>
+          </label>
+          <label class="radio-card" data-value="1000000">
+            <input type="radio" name="v-option" value="1000000">
+            <span class="radio-card-icon">💎</span>
+            <span class="radio-card-title">¥1,000,000</span>
+            <span class="radio-card-desc">一百万</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 难度选择 -->
+      <section class="config-section">
+        <h2 class="config-label">选择难度模式</h2>
+        <div class="radio-card-group" id="mode-options">
+          <label class="radio-card" data-value="1">
+            <input type="radio" name="mode-option" value="1">
+            <span class="radio-card-icon">🃏</span>
+            <span class="radio-card-title">明牌对明牌</span>
+            <span class="radio-card-desc" id="mode-1-desc">双方 δ 公开，保持不变</span>
+          </label>
+          <label class="radio-card" data-value="2">
+            <input type="radio" name="mode-option" value="2">
+            <span class="radio-card-icon">🤫</span>
+            <span class="radio-card-title">耐心的对手</span>
+            <span class="radio-card-desc" id="mode-2-desc">对方 δ 隐藏，但始终恒定</span>
+          </label>
+          <label class="radio-card" data-value="3">
+            <input type="radio" name="mode-option" value="3">
+            <span class="radio-card-icon">😤</span>
+            <span class="radio-card-title">暴躁的电脑</span>
+            <span class="radio-card-desc" id="mode-3-desc">对方 δ 指数衰减，可能破裂</span>
+          </label>
+        </div>
+      </section>
+
+      <button id="start-btn" class="btn btn-primary btn-large" disabled>
+        开始游戏
+      </button>
+      <p id="setup-hint" class="hint-text">请先选择金额和难度模式</p>
+    </div>
+
+    <!-- ========== 游戏屏幕 ========== -->
+    <div id="game-screen" class="game-screen hidden">
+
+      <!-- 信息栏 -->
+      <div id="game-info-bar" class="info-bar">
+        <div class="info-badge">
+          <span class="info-label">回合</span>
+          <span class="info-value" id="round-num">1</span>
+        </div>
+        <div class="info-badge">
+          <span class="info-label">总金额 V</span>
+          <span class="info-value" id="v-display">—</span>
+        </div>
+        <div class="info-badge">
+          <span class="info-label">你的 δ<sub>P</sub></span>
+          <span class="info-value" id="dp-display">—</span>
+        </div>
+        <div class="info-badge">
+          <span class="info-label" id="dc-label">δ<sub>C</sub></span>
+          <span class="info-value" id="dc-display">—</span>
+        </div>
+        <div class="info-badge">
+          <span class="info-label">当前先手</span>
+          <span class="info-value" id="turn-display">—</span>
+        </div>
+      </div>
+
+      <!-- 模式提示 -->
+      <div id="mode-explanation" class="mode-explanation"></div>
+
+      <!-- 游戏主体：左面板 + 右历史 -->
+      <div class="game-main">
+        <!-- 左：游戏面板 -->
+        <div id="game-board" class="game-board card">
+
+          <!-- 状态消息 -->
+          <div id="status-message" class="status-message"></div>
+
+          <!-- 电脑出价展示区 -->
+          <div id="computer-offer-section" class="offer-section hidden">
+            <h3>电脑的提议</h3>
+            <div id="computer-offer-detail" class="computer-offer-detail">
+              <div class="offer-row">
+                <span class="offer-label">给你：</span>
+                <span class="offer-value" id="computer-offer-to-player">—</span>
+              </div>
+              <div class="offer-row">
+                <span class="offer-label">电脑保留：</span>
+                <span class="offer-value" id="computer-keeps">—</span>
+              </div>
+            </div>
+            <div id="split-bar" class="split-bar"></div>
+          </div>
+
+          <!-- 玩家输入区 -->
+          <div id="player-input-area" class="player-input-area hidden">
+            <h3>轮到你出价了</h3>
+            <p class="input-hint" id="offer-hint">请输入你希望保留的金额（0 ~ V）</p>
+            <div class="input-row">
+              <span class="input-prefix">我保留：¥</span>
+              <input type="number" id="offer-input" class="offer-input"
+                     min="0" step="1" placeholder="输入金额">
+            </div>
+            <p id="input-error" class="input-error hidden"></p>
+            <button id="submit-offer-btn" class="btn btn-primary">提交出价</button>
+          </div>
+
+          <!-- 玩家决策区（接受/拒绝/破裂） -->
+          <div id="player-decision-area" class="player-decision-area hidden">
+            <h3>电脑给出了反提议，请决定</h3>
+            <div class="decision-buttons">
+              <button id="accept-btn" class="btn btn-success btn-large">✓ 接受</button>
+              <button id="reject-btn" class="btn btn-warning">→ 拒绝并还价</button>
+              <button id="breakdown-btn" class="btn btn-danger">✕ 谈判破裂</button>
+            </div>
+            <div id="breakdown-confirm" class="breakdown-confirm hidden">
+              <p class="confirm-text">确定要终止谈判吗？双方都将一无所获！</p>
+              <button id="breakdown-confirm-yes" class="btn btn-danger">确认破裂</button>
+              <button id="breakdown-confirm-no" class="btn btn-secondary">取消</button>
+            </div>
+          </div>
+
+          <!-- 电脑思考中 -->
+          <div id="computer-thinking" class="computer-thinking hidden">
+            <span id="thinking-text">电脑正在思考</span>
+            <span class="thinking-dots">
+              <span class="dot">.</span><span class="dot">.</span><span class="dot">.</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- 右：历史记录面板 -->
+        <aside id="history-panel" class="history-panel card">
+          <h3>📜 对局记录</h3>
+          <ul id="history-list" class="history-list">
+            <li class="history-empty">暂无记录，游戏即将开始…</li>
+          </ul>
+        </aside>
+      </div>
+
+      <!-- 游戏内按钮 -->
+      <div class="game-footer">
+        <button id="new-game-btn" class="btn btn-secondary">↩ 新游戏</button>
+      </div>
+    </div>
+
+    <!-- ========== 游戏结束层 ========== -->
+    <div id="game-over-overlay" class="overlay hidden">
+      <div class="overlay-content card">
+        <div id="game-over-icon" class="game-over-icon"></div>
+        <h2 id="game-over-title"></h2>
+        <div id="game-over-details" class="game-over-details"></div>
+        <button id="restart-btn" class="btn btn-primary btn-large">🔄 再来一局</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
