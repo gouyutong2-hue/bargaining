@@ -570,16 +570,20 @@ sub { font-size: 0.75em; }
 }
 
 .thinking-dots .dot {
-  animation: blink 1.4s infinite;
+  opacity: 0;
   font-weight: 700;
   font-size: 1.5rem;
   color: var(--color-computer);
 }
 
-.thinking-dots .dot:nth-child(2) { animation-delay: 0.2s; }
-.thinking-dots .dot:nth-child(3) { animation-delay: 0.4s; }
+.computer-thinking.active .thinking-dots .dot {
+  animation: thinkingBlink 1.4s infinite;
+}
 
-@keyframes blink {
+.computer-thinking.active .thinking-dots .dot:nth-child(2) { animation-delay: 0.2s; }
+.computer-thinking.active .thinking-dots .dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes thinkingBlink {
   0%, 20% { opacity: 0; }
   50% { opacity: 1; }
   100% { opacity: 0; }
@@ -730,8 +734,89 @@ sub { font-size: 0.75em; }
   to   { transform: translateY(0); opacity: 1; }
 }
 
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.5; }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { text-shadow: 0 0 4px rgba(0, 212, 255, 0.3); }
+  50%      { text-shadow: 0 0 12px rgba(0, 212, 255, 0.7), 0 0 24px rgba(0, 212, 255, 0.3); }
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(20px); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+
 .fade-in {
   animation: fadeIn 0.3s ease-out;
+}
+
+/* 活跃回合闪烁 */
+.info-value.highlight {
+  color: var(--color-primary);
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+/* 有效金额显示 */
+.info-value.decayed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.info-value .eff-value {
+  color: var(--color-accent);
+  font-size: 1.15rem;
+  animation: valueFlash 0.5s ease-out;
+}
+
+.info-value .face-value {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+/* 游戏面板区域切换动画 */
+.player-input-area:not(.hidden),
+.player-decision-area:not(.hidden),
+.offer-section:not(.hidden) {
+  animation: slideInRight 0.35s ease-out;
+}
+
+/* 按钮点击波纹效果 */
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.btn:active::after {
+  opacity: 1;
+  transition: opacity 0s;
+}
+
+/* 历史第一条抛骰子特殊样式 */
+.history-entry:first-child {
+  border-left-color: var(--color-accent) !important;
+  background: var(--color-accent-light) !important;
+}
+
+/* 数值变化闪烁 */
+@keyframes valueFlash {
+  0%   { color: var(--color-primary); }
+  100% { color: var(--color-text); }
+}
+
+.info-value.flash {
+  animation: valueFlash 0.6s ease-out;
 }
 
 /* --- 响应式 --- */

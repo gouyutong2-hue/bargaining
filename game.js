@@ -89,8 +89,8 @@ class ComputerPlayer {
     const vc0 = this.computeVC0(deltaP, V);
     const offeredToComputer = V - playerKeepsS;
 
-    // 破裂判断
-    if (vc < BREAKDOWN_THRESHOLD * vc0) {
+    // 破裂判断（仅模式三启用）
+    if (this.mode.decayEnabled && vc < BREAKDOWN_THRESHOLD * vc0) {
       return {
         action: 'breakdown',
         vc,
@@ -159,7 +159,8 @@ class HistoryLogger {
 class BargainingGame {
   constructor() {
     this.state = GameState.SETUP;
-    this.V = null;
+    this.V = null;               // 原始面额
+    this.effectiveV = null;      // 当前有效金额（每轮折现后）
     this.deltaP = null;
     this.deltaC0 = null;
     this.mode = null;
@@ -168,6 +169,7 @@ class BargainingGame {
     this.currentTurn = null;
     this.round = 0;
     this.lastComputerOffer = null;
+    this._pendingPlayerOffer = null;
     this.result = null;
     this.history = new HistoryLogger();
   }
@@ -175,6 +177,7 @@ class BargainingGame {
   /** 初始化游戏参数 */
   init(V, modeId) {
     this.V = V;
+    this.effectiveV = V;  // 第 0 回合，有效值 = 面额
     this.mode = Object.values(DifficultyMode).find(m => m.id === modeId);
     this.deltaP = this._randomDelta();
     this.deltaC0 = this._randomDelta();
@@ -193,11 +196,29 @@ class BargainingGame {
     this.state = GameState.INITIALIZED;
   }
 
+  /**
+   * 进入下一轮前调用：有效金额乘以双方贴现因子
+   * V_eff(t+1) = V_eff(t) × δP × δC(t)
+   */
+  _applyRoundDiscount() {
+    const dc = this.computer.getDeltaC(this.round);
+    this.effectiveV = Math.round(this.effectiveV * this.deltaP * dc);
+    // 防止归零（极端情况兜底）
+    if (this.effectiveV < 1) this.effectiveV = 1;
+  }
+
   /** 开始游戏 —— 确定先手并进入第一个回合 */
   startGame() {
     if (this.state !== GameState.INITIALIZED) {
       throw new Error('游戏尚未初始化');
     }
+
+    const firstLabel = this.firstMover === 'player' ? '玩家' : '电脑';
+    this.history.addEntry({
+      round: 0,
+      type: 'player_offer',
+      detail: `🎲 抛骰子决定：${firstLabel}先手！`,
+    });
 
     if (this.firstMover === 'player') {
       this.currentTurn = 'player';
@@ -208,33 +229,44 @@ class BargainingGame {
     }
   }
 
-  /** 玩家出价 */
+  /** 玩家出价 —— 暂存出价并进入电脑决策状态 */
   playerPropose(S) {
     if (this.state !== GameState.PLAYER_PROPOSE) return null;
-    if (S < 0 || S > this.V) {
-      return { error: `金额必须在 0 到 ${this.V.toLocaleString()} 之间` };
+    S = Math.round(S);  // 确保整数
+    if (S < 0 || S > this.effectiveV) {
+      return { error: `金额必须在 0 到 ${this.effectiveV.toLocaleString()} 之间（当前有效金额）` };
     }
 
     this.history.addEntry({
       round: this.round,
       type: 'player_offer',
-      detail: `玩家提议保留 ${S.toLocaleString()}，给电脑 ${(this.V - S).toLocaleString()}`,
+      detail: `玩家提议保留 ¥${S.toLocaleString()}，给电脑 ¥${(this.effectiveV - S).toLocaleString()}`,
+      effectiveV: this.effectiveV,
     });
 
+    // 暂存出价，等待电脑思考后评估
+    this._pendingPlayerOffer = S;
     this.state = GameState.COMPUTER_DECIDE;
-    const result = this.computer.evaluateOffer(S, this.deltaP, this.V, this.round);
+    return {}; // 无错误
+  }
+
+  /** 电脑评估玩家出价（在思考动画后调用） */
+  resolveComputerDecision() {
+    if (this.state !== GameState.COMPUTER_DECIDE) return null;
+    const S = this._pendingPlayerOffer;
+    const result = this.computer.evaluateOffer(S, this.deltaP, this.effectiveV, this.round);
 
     this.history.addEntry({
       round: this.round,
       type: 'computer_response',
-      detail: `VC(${this.round}) = ${result.vc.toFixed(2)} — 电脑${result.action === 'accept' ? '接受 ✓' : result.action === 'breakdown' ? '破裂 ✕' : '拒绝 →'}`,
+      detail: `VC(${this.round}) = ¥${result.vc.toFixed(0)} — 电脑${result.action === 'accept' ? '接受 ✓' : result.action === 'breakdown' ? '破裂 ✕' : '拒绝 →'}`,
     });
 
     if (result.action === 'accept') {
       this.result = {
         outcome: 'accepted',
         playerGets: S,
-        computerGets: this.V - S,
+        computerGets: this.effectiveV - S,
         rounds: this.round + 1,
       };
       this.state = GameState.ACCEPTED;
@@ -247,25 +279,47 @@ class BargainingGame {
       };
       this.state = GameState.BREAKDOWN;
     } else {
+      // 电脑拒绝 → 有效金额折现，进入下一轮
+      this._applyRoundDiscount();
       this.currentTurn = 'computer';
       this.round++;
       this.state = GameState.COMPUTER_PROPOSE;
     }
 
+    this._pendingPlayerOffer = null;
     return result;
   }
 
-  /** 电脑生成反出价 —— 进入 PLAYER_DECIDE */
+  /** 电脑生成反出价 —— 进入 PLAYER_DECIDE（模式三可能在此破裂） */
   computerPropose() {
-    const offer = this.computer.generateOffer(this.deltaP, this.V, this.round);
+    // 仅模式三：检查电脑是否要破裂
+    if (this.mode.decayEnabled) {
+      const vc = this.computer.computeVC(this.deltaP, this.effectiveV, this.round);
+      const vc0 = this.computer.computeVC0(this.deltaP, this.V);
+      if (vc < BREAKDOWN_THRESHOLD * vc0) {
+        this.history.addEntry({
+          round: this.round,
+          type: 'computer_response',
+          detail: `电脑耐心耗尽 (VC=¥${vc.toFixed(0)} < 30%×VC₀=¥${(BREAKDOWN_THRESHOLD * vc0).toFixed(0)})，谈判破裂 ✕`,
+        });
+        this.result = { outcome: 'breakdown', playerGets: 0, computerGets: 0, rounds: this.round + 1 };
+        this.state = GameState.BREAKDOWN;
+        return null;
+      }
+    }
+
+    const offer = this.computer.generateOffer(this.deltaP, this.effectiveV, this.round);
+    // 修正舍入误差
+    offer.computerKeeps = Math.round(offer.computerKeeps);
+    offer.playerGets = this.effectiveV - offer.computerKeeps;
+
     this.lastComputerOffer = offer;
 
-    // 模式二不暴露 deltaC
     const dcStr = this.mode.hideDeltaC ? '???' : offer.deltaC.toFixed(3);
     this.history.addEntry({
       round: this.round,
       type: 'computer_offer',
-      detail: `电脑出价：自己保留 ${offer.computerKeeps.toLocaleString()}，给玩家 ${offer.playerGets.toLocaleString()} (δC=${dcStr})`,
+      detail: `电脑出价：自己保留 ¥${offer.computerKeeps.toLocaleString()}，给玩家 ¥${offer.playerGets.toLocaleString()} (δC=${dcStr})`,
     });
 
     this.state = GameState.PLAYER_DECIDE;
@@ -299,9 +353,10 @@ class BargainingGame {
     this.history.addEntry({
       round: this.round,
       type: 'player_response',
-      detail: '玩家拒绝，继续讨价还价 →',
+      detail: `玩家拒绝 — 有效金额从 ¥${this.effectiveV.toLocaleString()} 折现为 ¥${Math.round(this.effectiveV * this.deltaP * this.computer.getDeltaC(this.round)).toLocaleString()} →`,
     });
 
+    this._applyRoundDiscount();
     this.currentTurn = 'player';
     this.round++;
     this.state = GameState.PLAYER_PROPOSE;
@@ -332,6 +387,7 @@ class BargainingGame {
   getVisibleParams() {
     const params = {
       V: this.V,
+      effectiveV: this.effectiveV,
       deltaP: this.deltaP,
       mode: this.mode,
       firstMover: this.firstMover,
@@ -358,7 +414,9 @@ class BargainingGame {
     this.result = null;
     this.round = 0;
     this.lastComputerOffer = null;
+    this._pendingPlayerOffer = null;
     this.V = null;
+    this.effectiveV = null;
     this.deltaP = null;
     this.deltaC0 = null;
     this.mode = null;
@@ -379,8 +437,39 @@ class BargainingGame {
 class UIManager {
   constructor(game) {
     this.game = game;
+    this._thinkingTimer = null;  // 管理电脑思考的 setTimeout
     this._cacheDOM();
     this._bindEvents();
+    this._addAriaLabels();
+  }
+
+  /** 添加无障碍标签 */
+  _addAriaLabels() {
+    this.els.startBtn.setAttribute('aria-label', '开始游戏');
+    this.els.submitOfferBtn.setAttribute('aria-label', '提交出价');
+    this.els.acceptBtn.setAttribute('aria-label', '接受电脑提议');
+    this.els.rejectBtn.setAttribute('aria-label', '拒绝并还价');
+    this.els.breakdownBtn.setAttribute('aria-label', '谈判破裂');
+    this.els.breakdownConfirmYes.setAttribute('aria-label', '确认谈判破裂');
+    this.els.breakdownConfirmNo.setAttribute('aria-label', '取消破裂');
+    this.els.restartBtn.setAttribute('aria-label', '再来一局');
+    this.els.newGameBtn.setAttribute('aria-label', '新游戏');
+    this.els.offerInput.setAttribute('aria-label', '输入你希望保留的金额');
+  }
+
+  /** 取消待执行的计时器 */
+  _clearThinkingTimer() {
+    if (this._thinkingTimer) {
+      clearTimeout(this._thinkingTimer);
+      this._thinkingTimer = null;
+    }
+  }
+
+  /** 隐藏电脑思考动画 */
+  _hideThinking() {
+    this._clearThinkingTimer();
+    this.els.computerThinking.classList.add('hidden');
+    this.els.computerThinking.classList.remove('active');
   }
 
   /* ---- DOM 缓存 ---- */
@@ -401,6 +490,7 @@ class UIManager {
 
       // 信息栏
       roundNum:        qs('#round-num'),
+      vLabel:          qs('#v-label'),
       vDisplay:        qs('#v-display'),
       dpDisplay:       qs('#dp-display'),
       dcDisplay:       qs('#dc-display'),
@@ -473,6 +563,23 @@ class UIManager {
     // 重新开始
     this.els.restartBtn.addEventListener('click', () => this._onRestart());
     this.els.newGameBtn.addEventListener('click', () => this._onRestart());
+
+    // 键盘快捷键（仅在游戏进行中）
+    document.addEventListener('keydown', e => {
+      if (this.game.state === GameState.PLAYER_DECIDE) {
+        if (e.key === 'a' || e.key === 'A') { e.preventDefault(); this._onAccept(); }
+        if (e.key === 'r' || e.key === 'R') { e.preventDefault(); this._onReject(); }
+        if (e.key === 'b' || e.key === 'B') { e.preventDefault(); this._showBreakdownConfirm(); }
+      }
+      if (this.game.state === GameState.PLAYER_PROPOSE && (e.key === 'Escape')) {
+        this.els.offerInput.blur();
+      }
+    });
+
+    // 关闭破裂确认的 Escape 键
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') this._hideBreakdownConfirm();
+    });
   }
 
   /* ---- 设置屏幕：选择金额 V ---- */
@@ -535,8 +642,8 @@ class UIManager {
       this._showInputError('请输入有效的整数');
       return;
     }
-    if (S < 0 || S > this.game.V) {
-      this._showInputError(`金额必须在 0 到 ${this.game.V.toLocaleString()} 之间`);
+    if (S < 0 || S > this.game.effectiveV) {
+      this._showInputError(`金额必须在 0 到 ${this.game.effectiveV.toLocaleString()} 之间（当前有效金额）`);
       return;
     }
 
@@ -583,6 +690,7 @@ class UIManager {
 
   /* ---- 重新开始 ---- */
   _onRestart() {
+    this._hideThinking();
     this.game.restart();
     this.els.gameOverOverlay.classList.add('hidden');
     this.els.gameScreen.classList.add('hidden');
@@ -662,10 +770,23 @@ class UIManager {
   // ── 信息栏 ──
   _updateInfoBar() {
     const g = this.game;
-    const params = g.getVisibleParams();
+    const decayed = g.effectiveV < g.V;
 
     this.els.roundNum.textContent = g.round + 1;
-    this.els.vDisplay.textContent = g.V.toLocaleString();
+
+    // 有效金额展示（主要内容），面额作为参考
+    if (decayed) {
+      const pct = ((g.effectiveV / g.V) * 100).toFixed(0);
+      this.els.vLabel.textContent = `有效金额 (${pct}%)`;
+      this.els.vDisplay.innerHTML = `<span class="eff-value">¥${g.effectiveV.toLocaleString()}</span>
+        <span class="face-value">面额 ¥${g.V.toLocaleString()}</span>`;
+      this.els.vDisplay.classList.add('decayed');
+    } else {
+      this.els.vLabel.textContent = '总金额 V';
+      this.els.vDisplay.textContent = `¥${g.V.toLocaleString()}`;
+      this.els.vDisplay.classList.remove('decayed');
+    }
+
     this.els.dpDisplay.textContent = g.deltaP.toFixed(3);
     this.els.turnDisplay.textContent = g.currentTurn === 'player' ? '玩家' : '电脑';
 
@@ -680,12 +801,14 @@ class UIManager {
     if (g.mode.hideDeltaC) {
       this.els.dcDisplay.textContent = '???';
       this.els.dcLabel.innerHTML = '对手 δ<sub>C</sub>';
-      // 模式二不显示 dc label 变化
     } else {
       const dc = g.computer.getDeltaC(g.round);
       this.els.dcDisplay.textContent = dc.toFixed(3);
-      if (g.mode.decayEnabled) {
-        this.els.dcLabel.innerHTML = 'δ<sub>C</sub>(t) 衰减中';
+      if (g.mode.decayEnabled && g.round > 0) {
+        const decayPct = ((dc / g.deltaC0) * 100).toFixed(0);
+        this.els.dcLabel.innerHTML = `δ<sub>C</sub>(t) 衰减中 (${decayPct}%)`;
+      } else if (g.mode.decayEnabled) {
+        this.els.dcLabel.innerHTML = 'δ<sub>C</sub>(0) 初始';
       } else {
         this.els.dcLabel.innerHTML = '对手 δ<sub>C</sub>';
       }
@@ -718,68 +841,80 @@ class UIManager {
     this.els.playerInputArea.classList.remove('hidden');
     this.els.playerDecisionArea.classList.add('hidden');
     this.els.computerOfferSection.classList.add('hidden');
-    this.els.computerThinking.classList.add('hidden');
-    this.els.playerDecisionArea.classList.add('hidden');
+    this._hideThinking();
     this._hideBreakdownConfirm();
 
-    this.els.offerInput.max = this.game.V;
+    this.els.offerInput.max = this.game.effectiveV;
     this.els.offerInput.value = '';
     this.els.offerInput.focus();
-    this.els.offerHint.textContent = `输入 0 到 ${this.game.V.toLocaleString()} 之间的整数`;
+    if (this.game.effectiveV < this.game.V) {
+      const pct = ((this.game.effectiveV / this.game.V) * 100).toFixed(0);
+      this.els.offerHint.innerHTML = `当前有效金额 <strong>¥${this.game.effectiveV.toLocaleString()}</strong>（原始面额 ¥${this.game.V.toLocaleString()} 的 ${pct}%）`;
+    } else {
+      this.els.offerHint.textContent = `输入 0 到 ${this.game.effectiveV.toLocaleString()} 之间的整数`;
+    }
     this._hideInputError();
     this._renderHistory();
   }
 
-  // ── 电脑决策界面（带思考动画） ──
+  // ── 电脑决策界面（带思考动画）──
   _renderComputerDecide() {
     this.els.statusMessage.textContent = '电脑正在评估你的提议…';
     this.els.playerInputArea.classList.add('hidden');
     this.els.playerDecisionArea.classList.add('hidden');
     this.els.computerOfferSection.classList.add('hidden');
     this.els.computerThinking.classList.remove('hidden');
+    this.els.computerThinking.classList.add('active');
     this.els.thinkingText.textContent = '电脑正在思考';
+    this._renderHistory();
 
-    // 模拟思考延迟，然后推进到下一步
-    const nextState = this.game.state;
-    setTimeout(() => {
-      // 如果游戏已经因为某种原因变了状态，不再继续
+    // 延迟后评估结果
+    this._clearThinkingTimer();
+    this._thinkingTimer = setTimeout(() => {
       if (this.game.state === GameState.COMPUTER_DECIDE) {
-        // 实际上 computer decision 已经在 playerPropose 中完成了
-        // 这里只需渲染后续状态
+        this.game.resolveComputerDecision();
         this.render();
       }
-    }, 800);
+    }, 900 + Math.random() * 600);  // 0.9-1.5s 随机等待
   }
 
-  // ── 电脑出价界面 ──
+  // ── 电脑出价界面（带思考动画）──
   _renderComputerPropose() {
     this.els.statusMessage.textContent = '电脑正在准备反提议…';
     this.els.playerInputArea.classList.add('hidden');
     this.els.playerDecisionArea.classList.add('hidden');
     this.els.computerOfferSection.classList.add('hidden');
     this.els.computerThinking.classList.remove('hidden');
+    this.els.computerThinking.classList.add('active');
     this.els.thinkingText.textContent = '电脑正在思考';
+    this._renderHistory();
 
     // 延迟后生成电脑出价
-    setTimeout(() => {
+    this._clearThinkingTimer();
+    this._thinkingTimer = setTimeout(() => {
       if (this.game.state === GameState.COMPUTER_PROPOSE) {
-        this.game.computerPropose();
-        this.render();
+        const offer = this.game.computerPropose();
+        // 模式三：电脑可能在出价前破裂
+        if (offer === null) {
+          this.render();
+        } else {
+          this.render();
+        }
       }
-    }, 1000);
+    }, 1000 + Math.random() * 800);  // 1-1.8s 随机等待
   }
 
   // ── 玩家决策界面 ──
   _renderPlayerDecide() {
     const offer = this.game.lastComputerOffer;
-    this.els.computerThinking.classList.add('hidden');
+    this._hideThinking();
     this.els.computerOfferSection.classList.remove('hidden');
     this.els.playerDecisionArea.classList.remove('hidden');
     this.els.playerInputArea.classList.add('hidden');
 
     this.els.computerOfferToPlayer.textContent = `¥${offer.playerGets.toLocaleString()}`;
     this.els.computerKeeps.textContent = `¥${offer.computerKeeps.toLocaleString()}`;
-    this.els.statusMessage.textContent = '电脑提出了反提议，请做出决定';
+    this.els.statusMessage.textContent = '电脑提出了反提议，请做出决定（键盘: A 接受 / R 拒绝 / B 破裂）';
     this._renderSplitBar(offer.playerGets, offer.computerKeeps);
     this._renderHistory();
     this._hideBreakdownConfirm();
@@ -787,7 +922,7 @@ class UIManager {
 
   // ── 分账可视化条 ──
   _renderSplitBar(playerGets, computerGets) {
-    const total = this.game.V;
+    const total = this.game.effectiveV;
     const playerPct = total > 0 ? (playerGets / total) * 100 : 50;
     this.els.splitBar.innerHTML = `
       <div class="split-player" style="width:${playerPct}%">
@@ -801,27 +936,41 @@ class UIManager {
 
   // ── 游戏结束 ──
   _renderGameOver() {
-    this.els.computerThinking.classList.add('hidden');
+    this._hideThinking();
     this.els.playerInputArea.classList.add('hidden');
     this.els.playerDecisionArea.classList.add('hidden');
     this.els.computerOfferSection.classList.add('hidden');
     this._hideBreakdownConfirm();
 
     const r = this.game.result;
+    const g = this.game;
+    const wasDiscounted = g.effectiveV < g.V;
     if (r.outcome === 'accepted') {
       this.els.gameOverIcon.textContent = '🤝';
       this.els.gameOverTitle.textContent = '达成协议！';
+      let extraInfo = '';
+      if (wasDiscounted) {
+        extraInfo = `<p style="color:var(--color-text-muted);font-size:0.85rem;margin-top:var(--space-xs)">
+          原始面额 ¥${g.V.toLocaleString()} → 成交时有效金额 ¥${g.effectiveV.toLocaleString()}（折损 ${((1 - g.effectiveV/g.V) * 100).toFixed(0)}%）</p>`;
+      }
       this.els.gameOverDetails.innerHTML = `
         <p>你获得：<span class="amount">¥${r.playerGets.toLocaleString()}</span></p>
         <p>电脑获得：<span class="amount">¥${r.computerGets.toLocaleString()}</span></p>
+        ${extraInfo}
         <p style="color:var(--color-text-muted);margin-top:var(--space-sm)">总回合数：${r.rounds}</p>
       `;
       this.els.statusMessage.textContent = '协议达成！双方分账完毕。';
     } else {
       this.els.gameOverIcon.textContent = '💥';
       this.els.gameOverTitle.textContent = '谈判破裂';
+      let extraInfo = '';
+      if (wasDiscounted) {
+        extraInfo = `<p style="color:var(--color-text-muted);font-size:0.85rem;margin-top:var(--space-xs)">
+          原始面额 ¥${g.V.toLocaleString()} → 破裂时有效金额 ¥${g.effectiveV.toLocaleString()}（折损 ${((1 - g.effectiveV/g.V) * 100).toFixed(0)}%）</p>`;
+      }
       this.els.gameOverDetails.innerHTML = `
         <p style="color:var(--color-danger)">双方均一无所获</p>
+        ${extraInfo}
         <p style="color:var(--color-text-muted);margin-top:var(--space-sm)">总回合数：${r.rounds}</p>
       `;
       this.els.statusMessage.textContent = '谈判破裂，双方都得不到钱。';
