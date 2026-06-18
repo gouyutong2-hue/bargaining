@@ -234,6 +234,10 @@ class BargainingGame {
     this.result = null;
     this.lastComputerOffer = null;
 
+    // 玩家在 t=0 时的最高稳态收益（名义值 = 有效值，因为 t=0）
+    // VP_max = V × (1 - δC(0)) / (1 - δC(0) × δP)
+    this.playerMaxSteady = this.V * (1 - this.deltaC0) / (1 - this.deltaC0 * this.deltaP);
+
     this.state = GameState.INITIALIZED;
   }
 
@@ -473,6 +477,42 @@ class BargainingGame {
     return params;
   }
 
+  /**
+   * 获取玩家讲价能力评级
+   * 比值 = 玩家实得有效值 / t=0 时最高稳态收益
+   */
+  getRating() {
+    if (!this.result || this.result.outcome !== 'accepted') return null;
+    const ratio = this.playerMaxSteady > 0
+      ? this.result.playerGetsEff / this.playerMaxSteady
+      : 0;
+
+    let tier, title, comment, emoji;
+    if (ratio >= 0.9) {
+      tier = 'S';
+      title = '赛级资本家';
+      emoji = '👑';
+      comment = '宇宙第一无法被占便宜之人';
+    } else if (ratio >= 0.5) {
+      tier = 'A';
+      title = '菜市场无敌手';
+      emoji = '💪';
+      comment = '和你一起花钱总会被稳稳接住';
+    } else if (ratio >= 0.2) {
+      tier = 'B';
+      title = 'NPC';
+      emoji = '🙂';
+      comment = '不管怎么说，拿到钱了就好';
+    } else {
+      tier = 'C';
+      title = '冤大头';
+      emoji = '🤡';
+      comment = '你的对家做梦都会笑醒的';
+    }
+
+    return { ratio, tier, title, comment, emoji };
+  }
+
   restart() {
     this.state = GameState.SETUP;
     this.computer = null;
@@ -487,6 +527,7 @@ class BargainingGame {
     this.mode = null;
     this.firstMover = null;
     this.currentTurn = null;
+    this.playerMaxSteady = null;
   }
 
   _randomDelta() {
@@ -1007,11 +1048,11 @@ class UIManager {
     const g = this.game;
     const wasDiscounted = g.round > 0;
     if (r.outcome === 'accepted') {
-      this.els.gameOverIcon.textContent = '🤝';
-      this.els.gameOverTitle.textContent = '达成协议！';
+      const rating = g.getRating();
+      this.els.gameOverIcon.textContent = rating.emoji;
+      this.els.gameOverTitle.textContent = `达成协议！— ${rating.title}`;
       let extraInfo = '';
       if (wasDiscounted) {
-        const pie = g.playerPie(r.rounds - 1);
         const effPct = ((r.playerGetsEff / g.V) * 100).toFixed(1);
         extraInfo = `<p style="color:var(--color-text-muted);font-size:0.85rem;margin-top:var(--space-xs)">
           你获得 ¥${r.playerGetsEff.toLocaleString()}（对你现值）＝ 名义 ¥${r.playerGetsNom.toLocaleString()}，对 ¥${g.V.toLocaleString()} 面额的 ${effPct}%</p>`;
@@ -1023,6 +1064,14 @@ class UIManager {
         <p>你获得：<span class="amount">¥${r.playerGetsEff.toLocaleString()}</span>（对你现值）</p>
         <p>电脑获得：名义 <span class="amount">¥${r.computerGetsNom.toLocaleString()}</span></p>
         ${extraInfo}
+        <div class="rating-card">
+          <span class="rating-emoji">${rating.emoji}</span>
+          <div class="rating-info">
+            <span class="rating-tier tier-${rating.tier}">${rating.title}</span>
+            <span class="rating-comment">${rating.comment}</span>
+            <span class="rating-ratio">讲价率 ${(rating.ratio * 100).toFixed(1)}%（实得 vs 最高稳态 ¥${g.playerMaxSteady.toFixed(0)}）</span>
+          </div>
+        </div>
         <p style="color:var(--color-text-muted);margin-top:var(--space-sm)">总回合数：${r.rounds}</p>
       `;
       this.els.statusMessage.textContent = '协议达成！双方分账完毕。';
