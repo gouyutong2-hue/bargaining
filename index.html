@@ -16,6 +16,59 @@
         <p class="game-subtitle">Rubinstein Alternating-Offer Bargaining Game</p>
       </header>
 
+      <!-- 游戏说明（可折叠） -->
+      <section class="info-panel">
+        <button id="info-toggle" class="info-toggle" aria-expanded="false">
+          <span>📖 博弈背景与游戏规则</span>
+          <span class="toggle-arrow">▾</span>
+        </button>
+        <div id="info-body" class="info-body hidden">
+          <div class="info-section">
+            <h3>📚 博弈背景</h3>
+            <p>
+              讨价还价模型（<strong>Rubinstein Alternating-Offer Bargaining Game</strong>）是博弈论中最经典的模型之一。
+              在这个博弈中，两位局中人需要对如何划分一定价值的财产<strong>轮流提出自己的建议</strong>，
+              直到有一方接受另一方的方案达成协议 🤝。
+            </p>
+            <p>
+              但是，考虑到现实中谈判的时间成本以及其他因素，谈判<strong>不会无休止地进行下去</strong>或者每次都是公平划分。
+              我们将这些因素用<span class="term">耐心程度</span>概括，在游戏中设置双方的<span class="term highlight-delta">贴现值 δ</span> 刻画。
+            </p>
+            <p>
+              贴现值介于 <code>0</code> 到 <code>1</code> 之间。每次提议被否决开始新一轮谈判时，
+              对同样客观面额的财物，其<strong>实际价值</strong>会以贴现值的幅度折损。
+            </p>
+            <p class="info-insight">
+              💡 一个局中人越是耐心，谈判局数增加给他带来的损失就越少，贴现值就越大，
+              相比于委曲求全地接受对方提出的低价，他更加倾向于继续谈判获取更多利润
+              <span class="muted">—— 当然，这是在双方极其理智的情况下。</span>
+            </p>
+          </div>
+
+          <hr class="info-divider">
+
+          <div class="info-section">
+            <h3>🎮 游戏规则</h3>
+            <ol class="rule-list">
+              <li><strong>选择金额</strong>：¥100 / ¥10,000 / ¥1,000,000（名义面额）</li>
+              <li><strong>选择难度</strong>：明牌对明牌 / 耐心的对手 / 暴躁的电脑</li>
+              <li><strong>掷骰子</strong> 🎲：决定谁先出价</li>
+              <li><strong>轮流出价</strong>：
+                玩家回合输入<strong>自己希望保留的金额</strong>（对你现值）；
+                电脑回合根据 Rubinstein 均衡公式反出价
+              </li>
+              <li><strong>贴现折损</strong> ⏳：每次拒绝后，
+                你眼中的有效金额 × δ<sub>P</sub>，电脑的有效金额 × δ<sub>C</sub>(t)
+                <span class="muted">—— 拖延越久，饼越小</span>
+              </li>
+              <li><strong>电脑接受条件</strong>：你给电脑的份额 ≥ 电脑的稳态保留价值 VC(t)</li>
+              <li><strong>谈判破裂</strong> 💥：模式三中电脑耐心耗尽时自动破裂，玩家也可主动选择破裂，双方一无所获</li>
+              <li><strong>结算评级</strong> 🏆：根据实得 vs 理论最高稳态收益，获得讲价能力评级</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
       <!-- 金额选择 -->
       <section class="config-section">
         <h2 class="config-label">选择总金额 V</h2>
@@ -70,6 +123,33 @@
         开始游戏
       </button>
       <p id="setup-hint" class="hint-text">请先选择金额和难度模式</p>
+
+      <!-- 称号预览 -->
+      <section class="titles-preview">
+        <h3 class="titles-preview-heading">🏆 可解锁称号</h3>
+        <div class="titles-grid">
+          <div class="title-card">
+            <span class="title-emoji">👑</span>
+            <span class="title-name">赛级资本家</span>
+            <span class="title-desc">宇宙第一无法被占便宜之人</span>
+          </div>
+          <div class="title-card">
+            <span class="title-emoji">💪</span>
+            <span class="title-name">菜市场无敌手</span>
+            <span class="title-desc">和你一起花钱总会被稳稳接住</span>
+          </div>
+          <div class="title-card">
+            <span class="title-emoji">🙂</span>
+            <span class="title-name">NPC</span>
+            <span class="title-desc">不管怎么说，拿到钱了就好</span>
+          </div>
+          <div class="title-card">
+            <span class="title-emoji">🤡</span>
+            <span class="title-name">冤大头</span>
+            <span class="title-desc">你的对家做梦都会笑醒的</span>
+          </div>
+        </div>
+      </section>
     </div>
 
     <!-- ========== 游戏屏幕 ========== -->

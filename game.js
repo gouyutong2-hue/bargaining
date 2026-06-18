@@ -572,6 +572,18 @@ class UIManager {
     this.els.offerInput.setAttribute('aria-label', '输入你希望保留的金额');
   }
 
+  /** 折叠/展开说明面板 */
+  _toggleInfo() {
+    const expanded = this.els.infoToggle.getAttribute('aria-expanded') === 'true';
+    if (expanded) {
+      this.els.infoToggle.setAttribute('aria-expanded', 'false');
+      this.els.infoBody.classList.add('hidden');
+    } else {
+      this.els.infoToggle.setAttribute('aria-expanded', 'true');
+      this.els.infoBody.classList.remove('hidden');
+    }
+  }
+
   /** 取消待执行的计时器 */
   _clearThinkingTimer() {
     if (this._thinkingTimer) {
@@ -595,6 +607,8 @@ class UIManager {
     // 设置屏幕
     this.els = {
       setupScreen:     qs('#setup-screen'),
+      infoToggle:      qs('#info-toggle'),
+      infoBody:        qs('#info-body'),
       gameScreen:      qs('#game-screen'),
       startBtn:        qs('#start-btn'),
       setupHint:       qs('#setup-hint'),
@@ -655,6 +669,9 @@ class UIManager {
 
   /* ---- 事件绑定 ---- */
   _bindEvents() {
+    // 说明面板折叠
+    this.els.infoToggle.addEventListener('click', () => this._toggleInfo());
+
     // 设置屏幕：卡片选择
     this.els.vCards.forEach(card => {
       card.addEventListener('click', () => this._selectV(card));

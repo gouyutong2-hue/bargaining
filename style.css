@@ -71,9 +71,6 @@ html {
 body {
   font-family: var(--font-family);
   background: var(--color-bg);
-  background-image:
-    radial-gradient(ellipse at 20% 0%, rgba(0, 212, 255, 0.06) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 100%, rgba(179, 136, 255, 0.04) 0%, transparent 50%);
   color: var(--color-text);
   line-height: 1.6;
   min-height: 100vh;
@@ -82,6 +79,38 @@ body {
   padding: var(--space-xl) var(--space-md);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  position: relative;
+}
+
+/* 背景图层 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    url('background.jpg') center / cover no-repeat;
+  opacity: 0.55;
+  filter: blur(1.5px) saturate(0.7) brightness(0.65);
+  pointer-events: none;
+}
+
+/* 暗色渐变覆盖（在图片之上，保持文字可读） */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(0, 212, 255, 0.04) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 100%, rgba(179, 136, 255, 0.03) 0%, transparent 50%);
+  pointer-events: none;
+}
+
+/* 所有内容层级提升 */
+.container {
+  position: relative;
+  z-index: 1;
 }
 
 .container {
@@ -214,6 +243,143 @@ sub { font-size: 0.75em; }
   margin: 0 auto;
 }
 
+/* --- 可折叠说明面板 --- */
+.info-panel {
+  text-align: left;
+  margin-bottom: var(--space-xl);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-bg-elevated);
+}
+
+.info-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  background: transparent;
+  border: none;
+  color: var(--color-text);
+  font-size: 1rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.info-toggle:hover {
+  background: var(--color-surface-hover);
+}
+
+.toggle-arrow {
+  font-size: 0.9rem;
+  transition: transform 0.3s ease;
+  color: var(--color-text-muted);
+}
+
+.info-toggle[aria-expanded="true"] .toggle-arrow {
+  transform: rotate(180deg);
+}
+
+.info-body {
+  padding: 0 var(--space-lg) var(--space-lg);
+  animation: fadeIn 0.35s ease-out;
+}
+
+.info-body.hidden {
+  display: none;
+}
+
+.info-section {
+  margin-bottom: var(--space-md);
+}
+
+.info-section h3 {
+  margin-bottom: var(--space-sm);
+  color: var(--color-primary);
+  font-size: 1.05rem;
+}
+
+.info-section p {
+  font-size: 0.9rem;
+  line-height: 1.75;
+  color: var(--color-text);
+  margin-bottom: var(--space-sm);
+}
+
+.info-section p:last-child {
+  margin-bottom: 0;
+}
+
+/* 关键词高亮 */
+.term {
+  font-weight: 700;
+  color: var(--color-accent);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--color-accent-light);
+}
+
+.highlight-delta {
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  font-family: var(--font-mono);
+}
+
+/* 启示框 */
+.info-insight {
+  background: var(--color-primary-light);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: var(--space-sm) var(--space-md);
+  font-size: 0.88rem !important;
+  color: var(--color-primary) !important;
+}
+
+.info-insight .muted {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+/* 分割线 */
+.info-divider {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: var(--space-md) 0;
+}
+
+/* 规则列表 */
+.rule-list {
+  padding-left: var(--space-lg);
+  font-size: 0.9rem;
+  line-height: 1.85;
+  color: var(--color-text);
+}
+
+.rule-list li {
+  margin-bottom: var(--space-xs);
+}
+
+.rule-list strong {
+  color: var(--color-text);
+}
+
+.rule-list .muted {
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+
+.rule-list code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-bg-elevated);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: var(--color-primary);
+}
+
 .game-header {
   margin-bottom: var(--space-2xl);
 }
@@ -310,6 +476,66 @@ sub { font-size: 0.75em; }
   margin-top: var(--space-sm);
   color: var(--color-text-muted);
   font-size: 0.9rem;
+}
+
+/* --- 称号预览 --- */
+.titles-preview {
+  margin-top: var(--space-xl);
+  text-align: center;
+}
+
+.titles-preview-heading {
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+  letter-spacing: 0.05em;
+}
+
+.titles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-sm);
+}
+
+.title-card {
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  transition: border-color 0.25s, transform 0.2s;
+}
+
+.title-card:hover {
+  border-color: var(--color-border-glow);
+  transform: translateY(-2px);
+}
+
+.title-emoji {
+  font-size: 1.5rem;
+  margin-bottom: 0.125rem;
+}
+
+.title-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--color-text);
+}
+
+.title-desc {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+@media (max-width: 500px) {
+  .titles-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- 游戏屏幕 --- */
