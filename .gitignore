@@ -75,8 +75,5 @@ tmp/
 temp/
 *.tmp
 
-# Background / images (keep local only)
-background.jpg
-background.png
-*.jpeg
-*.jpg
+# Background / images
+# include only background.jpg
