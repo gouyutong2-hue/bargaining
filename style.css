@@ -407,6 +407,66 @@ sub { font-size: 0.75em; }
   color: var(--color-text);
 }
 
+/* --- 掷骰子区 --- */
+.dice-area {
+  text-align: center;
+  padding: var(--space-xl) 0;
+}
+
+.dice-emoji {
+  font-size: 5rem;
+  display: block;
+  margin-bottom: var(--space-md);
+  transition: transform 0.1s;
+  user-select: none;
+}
+
+.dice-emoji.rolling {
+  animation: diceShake 0.08s infinite;
+}
+
+@keyframes diceShake {
+  0%   { transform: rotate(0deg) scale(1); }
+  25%  { transform: rotate(-15deg) scale(1.15); }
+  50%  { transform: rotate(0deg) scale(1); }
+  75%  { transform: rotate(15deg) scale(1.15); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+.dice-emoji.rolled-player {
+  color: var(--color-primary);
+  filter: drop-shadow(0 0 20px rgba(0, 212, 255, 0.5));
+  animation: diceBounce 0.5s ease-out;
+}
+
+.dice-emoji.rolled-computer {
+  color: var(--color-computer);
+  filter: drop-shadow(0 0 20px rgba(179, 136, 255, 0.5));
+  animation: diceBounce 0.5s ease-out;
+}
+
+@keyframes diceBounce {
+  0%   { transform: scale(1.6); }
+  50%  { transform: scale(0.9); }
+  70%  { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+.dice-result {
+  font-size: 1.1rem;
+  margin-bottom: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  animation: slideUp 0.3s ease-out;
+}
+
+.result-player { color: var(--color-primary); }
+.result-computer { color: var(--color-computer); }
+
+.roll-dice-btn {
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
 /* --- 电脑出价展示 --- */
 .offer-section {
   text-align: center;

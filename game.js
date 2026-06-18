@@ -12,6 +12,7 @@
 const GameState = Object.freeze({
   SETUP:            'SETUP',
   INITIALIZED:      'INITIALIZED',
+  ROLLING:          'ROLLING',          // 等待玩家掷骰子决定先手
   PLAYER_PROPOSE:   'PLAYER_PROPOSE',
   COMPUTER_DECIDE:  'COMPUTER_DECIDE',
   COMPUTER_PROPOSE: 'COMPUTER_PROPOSE',
@@ -228,7 +229,7 @@ class BargainingGame {
       : null;
 
     this.computer = new ComputerPlayer(this.deltaC0, this.mode, k);
-    this.firstMover = Math.random() < 0.5 ? 'player' : 'computer';
+    this.firstMover = null;   // 等掷骰子后再决定
     this.round = 0;
     this.history.clear();
     this.result = null;
@@ -241,17 +242,24 @@ class BargainingGame {
     this.state = GameState.INITIALIZED;
   }
 
-  /** 开始游戏 */
+  /** 开始游戏 —— 进入掷骰子阶段 */
   startGame() {
     if (this.state !== GameState.INITIALIZED) {
       throw new Error('游戏尚未初始化');
     }
+    this.state = GameState.ROLLING;
+  }
 
+  /** 玩家掷骰子 —— 随机决定先手并进入第一回合 */
+  rollDice() {
+    if (this.state !== GameState.ROLLING) return null;
+
+    this.firstMover = Math.random() < 0.5 ? 'player' : 'computer';
     const firstLabel = this.firstMover === 'player' ? '玩家' : '电脑';
     this.history.addEntry({
       round: 0,
       type: 'player_offer',
-      detail: `🎲 抛骰子决定：${firstLabel}先手！初始名义金额 ¥${this.V.toLocaleString()}`,
+      detail: `🎲 掷骰子结果：${firstLabel}先手！初始名义金额 ¥${this.V.toLocaleString()}`,
     });
 
     if (this.firstMover === 'player') {
@@ -261,6 +269,8 @@ class BargainingGame {
       this.currentTurn = 'computer';
       this.state = GameState.COMPUTER_PROPOSE;
     }
+
+    return this.firstMover;
   }
 
   // ── 玩家出价（S 是玩家有效值单位）──
@@ -624,6 +634,12 @@ class UIManager {
       computerThinking:      qs('#computer-thinking'),
       thinkingText:          qs('#thinking-text'),
 
+      // 骰子
+      diceArea:             qs('#dice-area'),
+      rollBtn:              qs('#roll-dice-btn'),
+      diceEmoji:            qs('#dice-emoji'),
+      diceResult:           qs('#dice-result'),
+
       // 历史
       historyList:       qs('#history-list'),
       newGameBtn:        qs('#new-game-btn'),
@@ -664,6 +680,9 @@ class UIManager {
     this.els.breakdownBtn.addEventListener('click', () => this._showBreakdownConfirm());
     this.els.breakdownConfirmYes.addEventListener('click', () => this._onBreakdown());
     this.els.breakdownConfirmNo.addEventListener('click', () => this._hideBreakdownConfirm());
+
+    // 掷骰子
+    this.els.rollBtn.addEventListener('click', () => this._onRollDice());
 
     // 重新开始
     this.els.restartBtn.addEventListener('click', () => this._onRestart());
@@ -799,6 +818,7 @@ class UIManager {
     this.game.restart();
     this.els.gameOverOverlay.classList.add('hidden');
     this.els.gameScreen.classList.add('hidden');
+    this.els.diceArea.classList.add('hidden');
     this.els.setupScreen.classList.remove('hidden');
     // 重置选择
     this.els.vCards.forEach(c => c.classList.remove('selected'));
@@ -832,6 +852,12 @@ class UIManager {
 
       case GameState.INITIALIZED:
         // 不应长时间停留在此状态
+        break;
+
+      case GameState.ROLLING:
+        this._showGameScreen();
+        this._updateInfoBar();
+        this._renderRolling();
         break;
 
       case GameState.PLAYER_PROPOSE:
@@ -940,6 +966,64 @@ class UIManager {
         break;
     }
     this.els.modeExplanation.textContent = text;
+  }
+
+  // ── 掷骰子界面 ──
+  _renderRolling() {
+    this.els.statusMessage.textContent = '点击骰子来决定谁先手！';
+    this.els.playerInputArea.classList.add('hidden');
+    this.els.playerDecisionArea.classList.add('hidden');
+    this.els.computerOfferSection.classList.add('hidden');
+    this.els.computerThinking.classList.add('hidden');
+    this._hideBreakdownConfirm();
+
+    this.els.diceArea.classList.remove('hidden');
+    this.els.rollBtn.disabled = false;
+    this.els.diceResult.classList.add('hidden');
+    this.els.diceEmoji.textContent = '🎲';
+    this.els.diceEmoji.classList.remove('rolling', 'rolled-player', 'rolled-computer');
+    this._renderHistory();
+  }
+
+  _onRollDice() {
+    if (this.game.state !== GameState.ROLLING) return;
+    this.els.rollBtn.disabled = true;
+
+    // 骰子动画
+    const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+    let i = 0;
+    this.els.diceEmoji.classList.add('rolling');
+
+    const animInterval = setInterval(() => {
+      this.els.diceEmoji.textContent = faces[i % 6];
+      i++;
+    }, 80);
+
+    // 1.5 秒后揭晓结果
+    setTimeout(() => {
+      clearInterval(animInterval);
+      const firstMover = this.game.rollDice();
+
+      this.els.diceEmoji.classList.remove('rolling');
+      if (firstMover === 'player') {
+        this.els.diceEmoji.textContent = '⚄';  // 大点
+        this.els.diceEmoji.classList.add('rolled-player');
+        this.els.diceResult.innerHTML = '🎉 <strong>你先手！</strong>';
+        this.els.diceResult.className = 'dice-result result-player';
+      } else {
+        this.els.diceEmoji.textContent = '⚀';  // 小点
+        this.els.diceEmoji.classList.add('rolled-computer');
+        this.els.diceResult.innerHTML = '🤖 <strong>电脑先手</strong>';
+        this.els.diceResult.className = 'dice-result result-computer';
+      }
+      this.els.diceResult.classList.remove('hidden');
+
+      // 短暂展示结果后进入游戏
+      setTimeout(() => {
+        this.els.diceArea.classList.add('hidden');
+        this.render();
+      }, 1200);
+    }, 1500);
   }
 
   // ── 玩家出价界面 ──
