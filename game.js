@@ -32,8 +32,7 @@ const V_OPTIONS = [100, 10000, 1000000];
 
 const DELTA_MIN = 0.5;
 const DELTA_MAX = 0.95;
-const DECAY_K_MIN = 1;
-const DECAY_K_MAX = 5;
+const DECAY_K = 0.1;
 const BREAKDOWN_THRESHOLD = 0.3;
 
 // ────────────────────────────────────────
@@ -224,9 +223,7 @@ class BargainingGame {
     this.deltaP = this._randomDelta();
     this.deltaC0 = this._randomDelta();
 
-    const k = this.mode.decayEnabled
-      ? DECAY_K_MIN + Math.random() * (DECAY_K_MAX - DECAY_K_MIN)
-      : null;
+    const k = this.mode.decayEnabled ? 0.1 : null;
 
     this.computer = new ComputerPlayer(this.deltaC0, this.mode, k);
     this.firstMover = null;   // 等掷骰子后再决定
